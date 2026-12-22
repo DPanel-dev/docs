@@ -30,9 +30,8 @@ jobs:
           password: ${{ secrets.ZPK_PASSWORD }}
       - name: Build and push to Docker Hub
         run: |
-          SHORT_SHA="$(git rev-parse --short=9 HEAD)"
           docker buildx build \
-          -t docker.io/dpanel/dpanel:doc-${SHORT_SHA} \
+          -t docker.io/dpanel/dpanel:doc \
           --platform linux/amd64 \
           --provenance=false \
           . --push
@@ -42,8 +41,7 @@ jobs:
           sudo apt-get install -y skopeo
       - name: Sync image to ZPK
         run: |
-          SHORT_SHA="$(git rev-parse --short=9 HEAD)"
           skopeo copy --all --preserve-digests --retry-times 3 \
             --authfile "${DOCKER_CONFIG:-$HOME/.docker}/config.json" \
-            "docker://docker.io/dpanel/dpanel:doc-${SHORT_SHA}" \
-            "docker://zpk.w7.cc/dpanel/dpanel:doc-${SHORT_SHA}"
+            "docker://docker.io/dpanel/dpanel:doc" \
+            "docker://zpk.w7.cc/dpanel/dpanel:doc"
