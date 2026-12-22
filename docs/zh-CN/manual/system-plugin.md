@@ -13,6 +13,25 @@
 - **官方商店**：DPanel 内置的官方商店收录了一些常用插件，点击【同步远端】即可获取最新的插件列表。
 - **本地上传**：适合按需开发插件，扩展面板功能，也可以安装官方商店未收录的第三方插件。
 
+### AI 辅助开发
+
+:::tip
+
+安装一次即可在其他项目中使用。如果 Codex 未识别新安装的 Skill，请重启 Codex。
+:::
+
+
+使用 DPanel 提供的 `dpanel-plugin-dev` Skill，你可以直接在 Codex 中描述需求，开发新插件或将已有项目改造成插件，无需事先熟悉插件协议，也无需手动克隆插件仓库。
+
+**安装 Skill**
+
+在 Codex 对话框中输入以下内容：
+
+```text
+$skill-installer https://github.com/DPanel-dev/plugin/tree/main/.agents/skills/dpanel-plugin-dev
+```
+
+
 ## 开发规范
 
 :::tip
