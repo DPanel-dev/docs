@@ -23,14 +23,25 @@
 
 使用 DPanel 提供的 `dpanel-plugin-dev` Skill，你可以直接在 Codex 中描述需求，开发新插件或将已有项目改造成插件，无需事先熟悉插件协议，也无需手动克隆插件仓库。
 
-**安装 Skill**
+##### 安装 Skill
 
-在 Codex 对话框中输入以下内容：
+:::code-group
 
-```text
+```text [在 Codex 对话框中输入以下内容：]
 $skill-installer https://github.com/DPanel-dev/plugin/tree/main/.agents/skills/dpanel-plugin-dev
 ```
+:::
 
+##### 开发插件
+
+
+
+:::code-group
+
+```text [在 Codex 对话框中输入以下内容：]
+$dpanel-plugin-dev 帮我开发一个基于 rclone 管理插件，支持填写容器名，备份全部的挂载目录远程。
+```
+:::
 
 ## 开发规范
 
