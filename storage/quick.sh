@@ -122,15 +122,14 @@ extract_header_value() {
   awk -F': ' -v key="$header_name" 'tolower($1) == tolower(key) { sub("\r$", "", $2); print $2; exit }' "$header_file"
 }
 
-request_auth_header() {
+request_manifest_header() {
   local url="$1"
   local header_file="$2"
   shift 2
   curl -sS -D "$header_file" -o /dev/null \
     "$@" \
     -H "Accept: ${ACCEPT_HEADER_VALUE}" \
-    "$url" || true
-  extract_header_value "$header_file" "www-authenticate"
+    "$url"
 }
 
 parse_auth_field() {
@@ -190,7 +189,8 @@ get_registry_token_for_image() {
 
   manifest_url="$(registry_manifest_url "$registry" "$image_tag")"
   header_file="${INSTALLER_HOME_DIR}/auth-header.txt"
-  auth_header="$(request_auth_header "$manifest_url" "$header_file")"
+  request_manifest_header "$manifest_url" "$header_file" || true
+  auth_header="$(extract_header_value "$header_file" "www-authenticate")"
   rm -f "$header_file"
 
   token=""
@@ -301,43 +301,40 @@ resolve_image_manifest() {
 measure_registry_seconds() {
   local registry="$1"
   local image_tag="$2"
-  local manifest_url auth_header token header_file seconds
+  local manifest_url header_file http_code auth_header token result
+  local header_list=(-H "Accept: ${ACCEPT_HEADER_VALUE}")
 
   manifest_url="$(registry_manifest_url "$registry" "$image_tag")"
   header_file="${INSTALLER_HOME_DIR}/auth-header.txt"
-  auth_header="$(request_auth_header "$manifest_url" "$header_file" --connect-timeout 5 --max-time 5)"
+  http_code="$(request_manifest_header "$manifest_url" "$header_file" \
+    --connect-timeout 5 --max-time 5 -w '%{http_code}')" || http_code=""
+  if [ "$http_code" = 401 ]; then
+    auth_header="$(extract_header_value "$header_file" "www-authenticate")"
+  fi
   rm -f "$header_file"
 
-  token=""
-  if [ -n "$auth_header" ]; then
-    token="$(request_registry_token "$auth_header" --connect-timeout 5 --max-time 5)"
+  if [ "$http_code" = 401 ]; then
+    [ -n "$auth_header" ] || return 1
+    token="$(request_registry_token "$auth_header" --connect-timeout 5 --max-time 5)" || return 1
+    [ -n "$token" ] || return 1
+    header_list+=(-H "Authorization: Bearer ${token}")
+  elif [ "$http_code" != 200 ]; then
+    return 1
   fi
 
-  if [ -n "$token" ]; then
-    seconds="$(curl -o /dev/null -sS --connect-timeout 5 --max-time 15 \
-      -w '%{time_total}' \
-      -H "Authorization: Bearer ${token}" \
-      -H "Accept: ${ACCEPT_HEADER_VALUE}" \
-      "$manifest_url" || true)"
-  else
-    seconds="$(curl -o /dev/null -sS --connect-timeout 5 --max-time 15 \
-      -w '%{time_total}' \
-      -H "Accept: ${ACCEPT_HEADER_VALUE}" \
-      "$manifest_url" || true)"
-  fi
-
-  case "$seconds" in
-    ''|0.000000) return 1 ;;
-  esac
-  printf '%s\n' "$seconds"
+  result="$(curl -o /dev/null -sSL --connect-timeout 5 --max-time 15 \
+    -w '%{http_code}:%{time_total}' "${header_list[@]}" "$manifest_url")" || return 1
+  [[ "$result" =~ ^200:([0-9]+[.][0-9]+)$ ]] || return 1
+  [ "${BASH_REMATCH[1]}" != 0.000000 ] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
 }
 
 select_registry() {
   local image_tag="$1"
   local hub_seconds aliyun_seconds
 
-  hub_seconds="$(measure_registry_seconds "$REGISTRY_DOCKER_HUB" "$image_tag" || true)"
-  aliyun_seconds="$(measure_registry_seconds "$REGISTRY_ALIYUN" "$image_tag" || true)"
+  hub_seconds="$(measure_registry_seconds "$REGISTRY_DOCKER_HUB" "$image_tag")" || hub_seconds=""
+  aliyun_seconds="$(measure_registry_seconds "$REGISTRY_ALIYUN" "$image_tag")" || aliyun_seconds=""
 
   if [ -n "$hub_seconds" ] && [ -n "$aliyun_seconds" ]; then
     if awk "BEGIN { exit !($hub_seconds <= $aliyun_seconds) }"; then
@@ -358,7 +355,7 @@ select_registry() {
     return
   fi
 
-  fail "unable to reach docker.io or registry.cn-hangzhou.aliyuncs.com"
+  fail "no available registry for ${IMAGE_REPO}:${image_tag}: both ${REGISTRY_DOCKER_HUB} and ${REGISTRY_ALIYUN} failed"
 }
 
 download_layer() {
